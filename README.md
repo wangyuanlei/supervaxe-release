@@ -1,28 +1,33 @@
-# Supervaxe 发布仓库（GitHub 镜像）
+# Supervaxe — Release Mirror (GitHub)
 
-本仓库只存放 **Supervaxe 编译产物**（不含源码），供海外客户与服务器直接下载，不需要 Rust 工具链。
-每个版本的安装包与升级包以 **Release 附件**形式提供，同目录 `releases/download/<tag>/<文件名>`。
+This repository hosts **build artifacts only** (no source code) for Supervaxe, the self-hosted AI customer
+service system. Installation and upgrade packages are published as **Release assets**, downloadable at
+`releases/download/<tag>/<file-name>`.
 
-- 主下载渠道（中国大陆）：Gitee 发布仓 `wangyuanlei2/supervexa-release`
-- 镜像渠道（海外/备份）：本仓库 Releases
+- Primary channel (mainland China): Gitee mirror `wangyuanlei2/supervexa-release`
+- Mirror channel (international / backup): this repository's Releases
 
-## 授权说明
+## Licensing
 
-- Supervaxe 采用 **机器码绑定授权**：每套部署首次启动生成唯一机器码，需按机器码签发 `license.key`。
-- 未授权或授权不匹配时按免费版运行（仅 H5 渠道、单管理员），不是故障。
-- 本仓库公开仅为方便下载产物；未经授权不得商用，请勿分发授权文件。
+- Supervaxe is licensed per machine: each deployment generates a unique machine code on first start,
+  and a matching `license.key` must be issued for that machine code.
+- Without a valid license the software runs in free mode (H5 channel only, single administrator).
+  This is expected behavior, not a fault.
+- Binary artifacts are public for convenient download. Commercial use requires a purchased license.
+  Do not redistribute license files.
 
-## 校验
+## Verification
 
-每个包都附带同名 `.sha256` 文件。下载后请核对：
+Every package ships with a matching `.sha256` file:
 
 ```bash
-sha256sum -c supervaxe-v<版本>-linux-x86_64.tar.gz.sha256
+sha256sum -c supervaxe-v<version>-linux-x86_64.tar.gz.sha256
 ```
 
-升级客户端自身也会向官网签名接口核对校验值，镜像被篡改会被拒绝安装。
+The built-in upgrade client also verifies the official signature-protected checksum before installing, so a
+tampered mirror copy is rejected.
 
-## 安装与升级
+## Install and upgrade
 
-见官网文档中心：安装步骤（解压 → `./supervaxe init` → 申领授权 → `./supervaxe.sh start`）与
-容器化部署（Docker Compose 整套起服）。
+See the documentation center on the official website: installation guide (extract, `./supervaxe init`,
+claim a license, `./supervaxe.sh start`) and containerized deployment (Docker Compose for the full stack).
