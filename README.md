@@ -101,16 +101,16 @@ backup, FAQ) is in the documentation center under "containerized deployment".
 | Item | Where |
 |---|---|
 | Docker Engine 24+ and Compose v2 | install yourself (`docker compose version` must work) |
-| Image package `supervaxe-cn-1.1.11-amd64.tar.gz` (215 MB, linux/amd64) | **Release assets of this repository** |
+| Image package `supervaxe-1.1.11-amd64.tar.gz` (215 MB, linux/amd64) | **Release assets of this repository** |
 | `docker-compose.yml` + `.env.example` | the **`docker/`** directory of this repository |
-| Image checksum | `supervaxe-cn-1.1.11-amd64.tar.gz.sha256` on the same Release page |
+| Image checksum | `supervaxe-1.1.11-amd64.tar.gz.sha256` on the same Release page |
 
 ### 6.2 Import the image, fetch configs, fill in parameters
 
 ```bash
-sha256sum -c supervaxe-cn-1.1.11-amd64.tar.gz.sha256
-gunzip -c supervaxe-cn-1.1.11-amd64.tar.gz | docker load
-docker images supervaxe-cn            # tag: supervaxe-cn:1.1.11-11aa5861
+sha256sum -c supervaxe-1.1.11-amd64.tar.gz.sha256
+gunzip -c supervaxe-1.1.11-amd64.tar.gz | docker load
+docker images supervaxe            # tag: supervaxe:1.1.11-11aa5861
 
 mkdir -p /opt/supervaxe-docker && cd /opt/supervaxe-docker
 wget https://github.com/wangyuanlei/supervaxe-release/raw/main/docker/docker-compose.yml
