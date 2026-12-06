@@ -1,0 +1,153 @@
+# ============================================================================
+# Supervaxe single-host deployment (app + PostgreSQL + Redis + Qdrant)
+#
+# Usage (inside this directory):
+#   cp .env.example .env          # set SVX_IMAGE / POSTGRES_PASSWORD / ADMIN_PASSWORD
+#   docker compose up -d
+#   docker compose ps             # wait until all four services are healthy
+#
+# Rules (do not change):
+#   1. Base images use pinned tags (postgres:16-alpine / redis:7-alpine /
+#      qdrant/qdrant:v1.18.2). Never "latest": floating tags make two deployments run
+#      different versions, and issues become unreproducible.
+#   2. Secrets are injected from .env only, never written into this file (it is public).
+#   3. All data lives in three named volumes: appdata (/app/data), pgdata, qdrantdata.
+#      Recreating containers (down/up, image upgrade) keeps data; `down -v` deletes it.
+#   4. The app only starts after its dependencies report healthy, so first-boot
+#      initialization never races an unavailable database.
+# ============================================================================
+
+# Compose project name: volume/network prefix is fixed to supervaxe; for a second
+# instance on the same host override COMPOSE_PROJECT_NAME (and the host ports).
+name: supervaxe
+
+# Container logs: json-file, 10 MB x 3 per container (prevents a full disk).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # -- Database: PostgreSQL 16 (pinned tag) -----------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-supervaxe}
+      # Required. When empty, docker compose exits with an error (no weak default).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required - set a strong password in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-supervaxe}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Not published to the host: reachable only inside the compose network.
+    expose:
+      - "5432"
+    healthcheck:
+      # Uses the container's own variables ($$ escapes compose interpolation).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    logging: *default-logging
+
+  # -- Cache: Redis 7 (pinned tag) --------------------------------------------
+  # Cache / login rate limiting / agent presence only. No persistence by design
+  # (PostgreSQL is the source of truth).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    logging: *default-logging
+
+  # -- Vector store: Qdrant (pinned tag, matches the frozen version) ----------
+  qdrant:
+    image: qdrant/qdrant:v1.18.2
+    restart: unless-stopped
+    volumes:
+      - qdrantdata:/qdrant/storage
+    expose:
+      - "6333"
+      - "6334"
+    healthcheck:
+      # The image has no curl/wget; probe the HTTP port through bash /dev/tcp.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    logging: *default-logging
+
+  # -- Application: admin API/SPA (18011) + H5 (18012) in one process --------
+  app:
+    image: ${SVX_IMAGE:?SVX_IMAGE required - set the tag of the imported image}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    environment:
+      # First-boot connection info: the entrypoint waits for these, then initializes.
+      # Initialization encrypts the connection strings into /app/data/.env, which is
+      # authoritative from then on.
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:-supervaxe}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required - set a strong password in .env}
+      DB_NAME: ${POSTGRES_DB:-supervaxe}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
+      # Admin: when ADMIN_PASSWORD is empty the entrypoint refuses to initialize (non-zero exit)
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-wangyl}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD required - set a strong password in .env}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-zh-CN}
+      # Ports are fixed inside the image; host ports come from SVX_ADMIN_PORT / SVX_H5_PORT
+      SERVER_PORT: "18011"
+      H5_SERVER_PORT: "18012"
+      SERVER_HOST: 0.0.0.0
+      H5_SERVER_HOST: 0.0.0.0
+      QDRANT_URL: http://qdrant:6334
+      # Backups use the Qdrant HTTP snapshot API (default points at localhost; inside compose use the service name)
+      QDRANT_HTTP_URL: http://qdrant:6333
+      # Uploads must live inside the data volume (the host default is not persistent in a container)
+      UPLOAD_DIR: /app/data/uploads
+      RUST_LOG: ${RUST_LOG:-supervaxe=info,tower_http=info}
+    volumes:
+      # The only persistent directory: .env / keys / lock / license.key / logs / uploads
+      - appdata:/app/data
+    ports:
+      # Host ports configurable via .env; defaults 18021 / 18022
+      - "${SVX_ADMIN_PORT:-18021}:18011"
+      - "${SVX_H5_PORT:-18022}:18012"
+    healthcheck:
+      # No curl in the image: send one HTTP/1.0 request with bash /dev/tcp, expect " 200 ".
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/18011 && printf "GET /health HTTP/1.0\r\n\r\n" >&3 && read -r line <&3 && case "$$line" in *" 200 "*) exit 0;; *) exit 1;; esac'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # First boot creates the schema and the admin user: allow a 2-minute warm-up.
+      start_period: 120s
+    logging: *default-logging
+
+volumes:
+  # Configuration / keys / license / uploads / logs (backing this volume up = backing up the instance identity)
+  appdata:
+  pgdata:
+  qdrantdata:
