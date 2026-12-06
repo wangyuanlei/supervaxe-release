@@ -112,9 +112,9 @@ services:
       REDIS_PORT: "6379"
       REDIS_DB: "0"
       # Admin: when ADMIN_PASSWORD is empty the entrypoint refuses to initialize (non-zero exit)
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-wangyl}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD required - set a strong password in .env}
-      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-zh-CN}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-en}
       # Ports are fixed inside the image; host ports come from SVX_ADMIN_PORT / SVX_H5_PORT
       SERVER_PORT: "18011"
       H5_SERVER_PORT: "18012"
